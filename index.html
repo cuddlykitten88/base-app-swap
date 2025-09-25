@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BaseSwap</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: "Inter", sans-serif;
+      background: radial-gradient(circle at top, #0f172a, #020617);
+      color: white;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .dex {
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 30px;
+      border-radius: 20px;
+      width: 380px;
+      text-align: center;
+      box-shadow: 0 0 30px rgba(0, 162, 255, 0.3);
+    }
+    h2 {
+      margin-bottom: 20px;
+      font-size: 1.8rem;
+      background: linear-gradient(90deg, #3b82f6, #06b6d4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    input {
+      width: 100%;
+      padding: 12px;
+      margin: 10px 0;
+      border-radius: 12px;
+      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: white;
+      font-size: 1rem;
+      outline: none;
+    }
+    button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 15px;
+      border: none;
+      border-radius: 14px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+      background: linear-gradient(90deg, #3b82f6, #06b6d4);
+      color: white;
+      box-shadow: 0 0 20px rgba(0, 162, 255, 0.5);
+      transition: 0.2s;
+    }
+    button:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 30px rgba(0, 162, 255, 0.7);
+    }
+    #status {
+      margin-top: 15px;
+      font-size: 0.9rem;
+      color: #94a3b8;
+      word-wrap: break-word;
+    }
+    small {
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div class="dex">
+    <h2>BaseSwap</h2>
+    <button id="connect">🔗 Connect Wallet</button>
+
+    <input type="number" id="amount" placeholder="Amount in ETH" />
+    <input type="text" id="token" placeholder="Token address (ERC20 on Base)" />
+
+    <button id="swap">⚡ Swap ETH → Token</button>
+    <p id="status"></p>
+    <small>⚠️ Make sure the token has liquidity on Uniswap Base</small>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.7.0/dist/ethers.min.js"></script>
+  <script>
+    let provider, signer;
+
+    // Base mainnet Uniswap V2 Router (official deployment)
+    const ROUTER_ADDRESS = "0x2626664c2603336E57B271c5C0b26F421741e481";
+
+    const ROUTER_ABI = [
+      "function swapExactETHForTokens(uint amountOutMin, address[] calldata path, address to, uint deadline) payable returns (uint[] memory amounts)"
+    ];
+
+    const WETH = "0x4200000000000000000000000000000000000006"; // WETH on Base
+
+    const connectButton = document.getElementById("connect");
+    const swapButton = document.getElementById("swap");
+    const status = document.getElementById("status");
+
+    connectButton.onclick = async () => {
+      if (window.ethereum) {
+        provider = new ethers.BrowserProvider(window.ethereum);
+        await provider.send("eth_requestAccounts", []);
+        signer = await provider.getSigner();
+        const address = await signer.getAddress();
+        status.textContent = "✅ Connected: " + address.substring(0, 6) + "..." + address.slice(-4);
+      } else {
+        alert("Please install MetaMask or a Base-compatible wallet!");
+      }
+    };
+
+    swapButton.onclick = async () => {
+      if (!signer) {
+        alert("Connect your wallet first!");
+        return;
+      }
+
+      const amount = document.getElementById("amount").value;
+      const tokenOut = document.getElementById("token").value;
+
+      if (!ethers.isAddress(tokenOut)) {
+        alert("Invalid token address!");
+        return;
+      }
+
+      const router = new ethers.Contract(ROUTER_ADDRESS, ROUTER_ABI, signer);
+
+      try {
+        const tx = await router.swapExactETHForTokens(
+          0, // min amount out (slippage 100%)
+          [WETH, tokenOut], // path: ETH -> token
+          await signer.getAddress(),
+          Math.floor(Date.now() / 1000) + 60 * 10, // deadline 10 min
+          { value: ethers.parseEther(amount) }
+        );
+        status.textContent = "⏳ Swapping... " + tx.hash;
+        await tx.wait();
+        status.textContent = "✅ Swap complete!";
+      } catch (err) {
+        console.error(err);
+        status.textContent = "❌ Error: " + (err.reason || err.message);
+      }
+    };
+  </script>
+</body>
+</html>
